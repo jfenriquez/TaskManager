@@ -11,24 +11,31 @@ import {
   useReactTable,
 } from "@tanstack/react-table";
 import { useState, useTransition, useRef, useEffect } from "react";
-import { format, parse } from "date-fns";
+import { useRouter } from "next/navigation";
+import { format, parse, isValid } from "date-fns";
 import { es } from "date-fns/locale";
-import { ArrowUp, ArrowDown, Download, Upload } from "lucide-react";
+import { ArrowUp, ArrowDown, Download, Upload, Trash2 } from "lucide-react";
 import * as XLSX from "xlsx";
-import { updateTask, deleteTaskXid, getCategories } from "@/src/actions/taskActions";
-import { Trash2 } from "lucide-react";
+import { updateTask, deleteTaskXid, deleteAllTasks, getCategories } from "@/src/actions/taskActions";
 
-import { useTasks } from "@/src/hooks/useTasks";
 import StreakBadge from "@/src/components/streak/StreakBadge";
 interface TasksTableProps {
   tasks?: Tasks[];
   onImportTasks?: (tasks: Partial<Tasks>[]) => Promise<void>;
 }
 
+const normalizeText = (value: unknown) =>
+  String(value ?? "")
+    .trim()
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
 export default function TasksTable({
   tasks = [],
   onImportTasks,
 }: TasksTableProps) {
+  const router = useRouter();
   const [sorting, setSorting] = useState<SortingState>([]);
   const [isPending, startTransition] = useTransition();
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -117,26 +124,105 @@ export default function TasksTable({
   };
 
   // Parsear tiempo desde formato "Xh Ym" o "Xm"
-  const parseTime = (timeStr: string): number | null => {
-    if (!timeStr || timeStr === "—") return null;
+  const parseTime = (timeStr: unknown): number | null => {
+    if (timeStr === null || timeStr === undefined || timeStr === "") return null;
+    if (typeof timeStr === "number" && Number.isFinite(timeStr)) {
+      // Excel puede entregar minutos como número
+      return Math.max(0, Math.round(timeStr));
+    }
+    const raw = String(timeStr).trim();
+    if (!raw || raw === "—") return null;
 
-    const hourMatch = timeStr.match(/(\d+)h/);
-    const minMatch = timeStr.match(/(\d+)m/);
+    const hourMatch = raw.match(/(\d+)\s*h/i);
+    const minMatch = raw.match(/(\d+)\s*m/i);
+    if (hourMatch || minMatch) {
+      const hours = hourMatch ? parseInt(hourMatch[1], 10) : 0;
+      const minutes = minMatch ? parseInt(minMatch[1], 10) : 0;
+      return hours * 60 + minutes;
+    }
 
-    const hours = hourMatch ? parseInt(hourMatch[1]) : 0;
-    const minutes = minMatch ? parseInt(minMatch[1]) : 0;
-
-    return hours * 60 + minutes;
+    // Soporta "HH:mm" o número en string
+    const hm = raw.match(/^(\d{1,2}):(\d{1,2})$/);
+    if (hm) return parseInt(hm[1], 10) * 60 + parseInt(hm[2], 10);
+    const asNum = Number(raw.replace(",", "."));
+    if (Number.isFinite(asNum)) return Math.max(0, Math.round(asNum));
+    return null;
   };
 
-  // Parsear fecha desde formato "dd/MM/yyyy"
-  const parseDate = (dateStr: string): Date | null => {
-    if (!dateStr) return null;
-    try {
-      return parse(dateStr, "dd/MM/yyyy", new Date());
-    } catch {
-      return null;
+  // Parsear fecha desde Excel (serial, Date o string en formatos comunes)
+  const parseDate = (value: unknown): Date | null => {
+    if (value === null || value === undefined || value === "") return null;
+
+    if (value instanceof Date) {
+      return isValid(value) ? value : null;
     }
+
+    if (typeof value === "number" && Number.isFinite(value)) {
+      // Excel serial date -> JS Date (usa UTC internamente para evitar desfases)
+      const parsed = XLSX.SSF.parse_date_code(value);
+      if (!parsed) return null;
+      const d = new Date(parsed.y, parsed.m - 1, parsed.d, parsed.H || 0, parsed.M || 0, parsed.S || 0);
+      return isValid(d) ? d : null;
+    }
+
+    const raw = String(value).trim();
+    if (!raw) return null;
+
+    // ISO / datetime-local / yyyy-mm-dd...
+    const native = new Date(raw);
+    if (isValid(native) && /^\d{4}-\d{2}-\d{2}/.test(raw)) return native;
+
+    const normalizedRaw = raw.replace(/\s+/g, " ").replace(/\./g, "/");
+    const formats = [
+      "dd/MM/yyyy",
+      "d/M/yyyy",
+      "dd/MM/yy",
+      "d/M/yy",
+      "dd-MM-yyyy",
+      "d-M-yyyy",
+      "dd-MM-yy",
+      "d-M-yy",
+      "yyyy/MM/dd",
+      "dd/MM/yyyy HH:mm",
+      "d/M/yyyy HH:mm",
+      "dd-MM-yyyy HH:mm",
+      "yyyy-MM-dd HH:mm",
+      "dd/MM/yyyy H:mm",
+      "d/M/yyyy H:mm",
+      "dd/MM/yy HH:mm",
+      "d/M/yy HH:mm",
+      "dd/MM/yyyy HH:mm:ss",
+      "d/M/yyyy HH:mm:ss",
+    ].flatMap((fmt) => {
+      if (!fmt.includes(":")) return [fmt];
+      const h = fmt.includes("HH") ? "hh" : "h";
+      return [fmt, fmt.replace(/H{1,2}/, h) + " a"];
+    });
+
+    for (const fmt of formats) {
+      const d = parse(normalizedRaw, fmt, new Date());
+      if (isValid(d)) return d;
+    }
+
+    // Último intento: Date nativo para otros formatos (ej. "Mar 1, 2026")
+    if (isValid(native)) return native;
+
+    const monthNames = [
+      "enero", "febrero", "marzo", "abril", "mayo", "junio",
+      "julio", "agosto", "septiembre", "octubre", "noviembre", "diciembre",
+    ];
+    const textMatch = normalizedRaw.match(/(\d{1,2})\s+(de\s+)?([a-záéíóú]+)\s+(de\s+)?(\d{4})/i);
+    if (textMatch) {
+      const month = monthNames.findIndex(
+        (m) => m.startsWith(normalizeText(textMatch[3]).slice(0, 3))
+      );
+      if (month >= 0) {
+        const d = new Date(parseInt(textMatch[5], 10), month, parseInt(textMatch[1], 10));
+        if (isValid(d)) return d;
+      }
+    }
+
+    return null;
   };
 
   // Importar desde Excel
@@ -152,31 +238,57 @@ export default function TasksTable({
 
     try {
       const data = await file.arrayBuffer();
-      const workbook = XLSX.read(data, { type: "array" });
+      const workbook = XLSX.read(data, { type: "array", cellDates: true });
       const sheetName = workbook.SheetNames[0];
       const worksheet = workbook.Sheets[sheetName];
-      const jsonData = XLSX.utils.sheet_to_json(worksheet);
+      const jsonData = XLSX.utils.sheet_to_json(worksheet, { defval: null });
 
       const categoryByName = new Map(
-        categories.map((c) => [c.name.toLowerCase(), c.id])
+        categories.map((c) => [normalizeText(c.name), c.id])
       );
+
+      const pick = (row: Record<string, unknown>, keys: string[]) => {
+        const normalizedKeys = new Map(Object.keys(row).map((k) => [normalizeText(k), k]));
+        for (const key of keys) {
+          const realKey = normalizedKeys.get(normalizeText(key));
+          if (realKey && row[realKey] !== null && row[realKey] !== undefined && row[realKey] !== "") {
+            return row[realKey];
+          }
+        }
+        return null;
+      };
 
       const importedTasks: Partial<Tasks>[] = jsonData.map((row: unknown) => {
         const rowData = row as Record<string, unknown>;
-        const catName = (rowData["Categoría"] as string)?.trim();
-        const catId = catName
-          ? categoryByName.get(catName.toLowerCase()) ?? null
-          : null;
+        const catName = pick(rowData, ["Categoría", "Categoria", "Category"]);
+        const catKey = catName ? normalizeText(catName) : "";
+        const catId = catKey ? categoryByName.get(catKey) ?? null : null;
+        const completedValue = pick(rowData, ["Completada", "Completado", "Completed"]);
+        const priorityValue = pick(rowData, ["Prioridad", "Priority"]);
+
+        let priority: "HIGH" | "MEDIUM" | "LOW" = "MEDIUM";
+        const p = normalizeText(priorityValue);
+        if (p === "high" || p === "alta" || p === "alta prioridad") priority = "HIGH";
+        else if (p === "low" || p === "baja") priority = "LOW";
+
         return {
-          title: (rowData["Tarea"] as string) || "",
-          description: (rowData["Descripción"] as string | null) || null,
+          title: String(pick(rowData, ["Tarea", "Task", "Título", "Titulo"]) ?? ""),
+          description: (pick(rowData, ["Descripción", "Descripcion", "Description"]) as string | null) || null,
           completed:
-            (rowData["Completada"] as string)?.toLowerCase() === "sí" ||
-            (rowData["Completada"] as string)?.toLowerCase() === "si",
-          priority: ((rowData["Prioridad"] as string)?.toUpperCase() ||
-            "MEDIUM") as "HIGH" | "MEDIUM" | "LOW",
-          timerMinutes: parseTime(rowData["Tiempo estimado"] as string),
-          ExecutionDate: parseDate(rowData["Fecha de ejecución"] as string),
+            ["sí", "si", "true", "1", "completada", "completado", "yes"].includes(normalizeText(completedValue)) ||
+            completedValue === true,
+          priority,
+          timerMinutes: parseTime(pick(rowData, ["Tiempo estimado", "Tiempo", "Time", "Duración", "Duracion"])),
+          ExecutionDate: parseDate(
+            pick(rowData, [
+              "Fecha de ejecución",
+              "Fecha de ejecucion",
+              "Fecha ejecución",
+              "Fecha",
+              "Date",
+              "ExecutionDate",
+            ])
+          ),
           categoryId: catId,
         };
       });
@@ -250,6 +362,21 @@ export default function TasksTable({
         showToast("Tarea eliminada correctamente", "success");
       } catch (error) {
         showToast("Error al eliminar la tarea", "error");
+      }
+    });
+  };
+
+  const handleDeleteAllTasks = () => {
+    if (tasks.length === 0) return;
+    if (!confirm("¿Eliminar todas las tareas? Esta acción no se puede deshacer.")) return;
+
+    startTransition(async () => {
+      try {
+        await deleteAllTasks();
+        showToast("Todas las tareas fueron eliminadas", "success");
+        router.refresh();
+      } catch (error) {
+        showToast("Error al eliminar las tareas", "error");
       }
     });
   };
@@ -462,7 +589,17 @@ export default function TasksTable({
       />
 
       {/* Botones Exportar e Importar */}
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
+        <button
+          onClick={handleDeleteAllTasks}
+          disabled={tasks.length === 0 || isPending}
+          className="btn btn-outline btn-error btn-md gap-2 shadow-lg"
+          title="Eliminar todas las tareas"
+        >
+          <Trash2 className="w-5 h-5" />
+          Eliminar todo
+        </button>
+
         <button
           onClick={handleImportExcel}
           disabled={isPending}

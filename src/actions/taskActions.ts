@@ -429,6 +429,19 @@ export const deleteTasksCompleted = async () => {
   }
 };
 
+export const deleteAllTasks = async () => {
+  const userId = await getCurrentUserId();
+  if (!userId) {
+    throw new Error("No autenticado: no hay userId en la sesión");
+  }
+
+  const deleted = await prisma.tasks.deleteMany({
+    where: { userId: userId.toString() },
+  });
+  revalidatePath("/");
+  return deleted;
+};
+
 /* -------------------- Category server actions -------------------- */
 
 const DEFAULT_CATEGORIES = [
