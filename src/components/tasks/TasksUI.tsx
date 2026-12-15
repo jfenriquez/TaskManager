@@ -436,9 +436,7 @@ export default function TasksUI({ data = [] }: TasksProps) {
                 onFilterChange={setFilter}
                 onAddTask={() => setShowAddModal(true)}
                 onReadTasks={readTasksAndGoal}
-                onDeleteAll={deleteAll}
                 isReading={isSpeaking}
-                hasTasks={tasks.length > 0}
               />
             </div>
 
