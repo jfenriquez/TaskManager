@@ -92,6 +92,7 @@ export default function TasksUI({ data = [] }: TasksProps) {
     deleteTask,
     toggleComplete,
     handleUpdateTask,
+    deleteAll,
     handleStartTimer: startTimer,
     handlePauseTimer,
     handleStopTimer: stopTimer,
@@ -435,7 +436,9 @@ export default function TasksUI({ data = [] }: TasksProps) {
                 onFilterChange={setFilter}
                 onAddTask={() => setShowAddModal(true)}
                 onReadTasks={readTasksAndGoal}
+                onDeleteAll={deleteAll}
                 isReading={isSpeaking}
+                hasTasks={tasks.length > 0}
               />
             </div>
 

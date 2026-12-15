@@ -4,6 +4,7 @@ import { useState, useTransition, useCallback, useRef } from "react";
 import { Tasks } from "@prisma/client";
 import {
   deleteTasksCompleted,
+  deleteAllTasks,
   deleteTaskXid,
   updateStatusTask,
   updateTask,
@@ -111,6 +112,20 @@ export function useTasks(initialData: Tasks[] = []) {
     setTasks((prev) => prev.filter((t) => !t.completed));
   }, []);
 
+  const deleteAll = useCallback(async () => {
+    if (!window.confirm("¿Eliminar todas las tareas? Esta acción no se puede deshacer.")) return;
+    const snapshot = tasksRef.current;
+    setTasks([]);
+    try {
+      await deleteAllTasks();
+    } catch (err) {
+      setTasks(snapshot);
+      console.error("Error eliminando todas las tareas:", err);
+      const errorMessage = err instanceof Error ? err.message : "Error desconocido";
+      alert("No se pudieron eliminar las tareas: " + errorMessage);
+    }
+  }, []);
+
   const handleStartTimer = useCallback((taskId: string, minutes?: number) => {
     startTransitionLocal(async () => {
       try {
@@ -166,6 +181,7 @@ export function useTasks(initialData: Tasks[] = []) {
     toggleComplete,
     handleUpdateTask,
     deleteAllCompleted,
+    deleteAll,
     handleStartTimer,
     handlePauseTimer,
     handleStopTimer,
