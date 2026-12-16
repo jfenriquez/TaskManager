@@ -3,6 +3,7 @@
 import { useAuth } from "@/src/hooks/useAuth";
 import { Tasks } from "@prisma/client";
 import React, { useState, useEffect, useCallback, useRef, useMemo } from "react";
+import { FaPlus, FaVolumeUp, FaStop } from "react-icons/fa";
 import { useTasks } from "@/src/hooks/useTasks";
 import { useTimer } from "@/src/hooks/useTimer";
 import { useNotifications } from "@/src/hooks/useNotifications";
@@ -12,8 +13,6 @@ import {
   promptForTimerMinutes,
 } from "@/src/utils/taskUtils";
 import TaskHeader from "@/src/components/tasks/TaskHeader";
-import TaskStatsComponent from "@/src/components/tasks/TaskStats";
-import TaskFilter from "@/src/components/tasks/TaskFilter";
 import TaskList from "@/src/components/tasks/TaskList";
 import TaskModal from "@/src/components/tasks/TaskModal";
 import { Task, NewTaskForm, FilterType } from "@/src/types/task.types";
@@ -365,7 +364,7 @@ export default function TasksUI({ data = [] }: TasksProps) {
     <div className="min-h-screen bg-base-200 transition-colors duration-200">
       <div className="container mx-auto px-3 sm:px-4 md:px-6 py-4 sm:py-6 md:py-8 max-w-7xl">
         {/* Header con mejor responsividad */}
-        <div className="mb-4 sm:mb-6 md:mb-8">
+        <div className="mb-4">
           <TaskHeader
             userName={user?.name ?? undefined}
             stats={stats}
@@ -373,71 +372,90 @@ export default function TasksUI({ data = [] }: TasksProps) {
           />
         </div>
 
-        {/* Date navigator — carrusel de días */}
-        <div className="mb-4">
-          <div className="card bg-base-100 shadow-sm border border-base-300">
-            <div className="card-body p-3 sm:p-4">
-              <div className="flex items-center justify-between gap-2">
-                <button
-                  className="btn btn-ghost btn-sm btn-square"
-                  onClick={goPrevDay}
-                  aria-label="Día anterior"
-                >
-                  ◀
-                </button>
-
-                <div className="flex items-center gap-3 flex-1 justify-center min-w-0">
-                  {dateLoading ? (
-                    <span className="loading loading-spinner loading-sm" />
-                  ) : (
-                    <span className="text-sm sm:text-base font-medium capitalize truncate text-center text-base-content">
-                      {formatDisplayDate(selectedDate)}
-                    </span>
-                  )}
-                  {!isToday && todayDate && (
-                    <button
-                      className="btn btn-outline btn-xs whitespace-nowrap"
-                      onClick={goToday}
-                    >
-                      Hoy
-                    </button>
-                  )}
-                </div>
-
-                <button
-                  className="btn btn-ghost btn-sm btn-square"
-                  onClick={goNextDay}
-                  aria-label="Día siguiente"
-                >
-                  ▶
-                </button>
-              </div>
-            </div>
-          </div>
-        </div>
-
         {/* Monthly Goal — objetivo mensual */}
         <div className="mb-4">
           <MonthlyGoal />
         </div>
 
-        {/* Stats con layout responsive */}
-        <div className="mb-4 sm:mb-6">
-          <TaskStatsComponent stats={stats} />
-        </div>
-
         {/* Card principal con mejor padding responsive */}
         <div className="card bg-base-100 shadow-lg sm:shadow-xl transition-colors duration-200">
-          <div className="card-body p-4 sm:p-6 md:p-8">
-            {/* Filter con botones responsive */}
-            <div className="mb-4 sm:mb-6">
-              <TaskFilter
-                filter={filter}
-                onFilterChange={setFilter}
-                onAddTask={() => setShowAddModal(true)}
-                onReadTasks={readTasksAndGoal}
-                isReading={isSpeaking}
-              />
+          <div className="card-body p-4 sm:p-6">
+            {/* Bloque compacto: fecha + stats + acciones */}
+            <div className="rounded-xl border border-base-300 bg-base-200/40 p-3 sm:p-4 mb-4 space-y-3">
+              <div className="flex flex-col lg:flex-row lg:items-center gap-3 justify-between">
+                <div className="flex items-center gap-2 min-w-0 lg:max-w-[460px] w-full">
+                  <button
+                    className="btn btn-ghost btn-sm btn-square"
+                    onClick={goPrevDay}
+                    aria-label="Día anterior"
+                  >
+                    ◀
+                  </button>
+                  <div className="flex items-center gap-2 flex-1 justify-center min-w-0">
+                    {dateLoading ? (
+                      <span className="loading loading-spinner loading-sm" />
+                    ) : (
+                      <span className="text-sm sm:text-base font-semibold capitalize truncate text-center text-base-content">
+                        {formatDisplayDate(selectedDate)}
+                      </span>
+                    )}
+                    {!isToday && todayDate && (
+                      <button
+                        className="btn btn-outline btn-xs whitespace-nowrap"
+                        onClick={goToday}
+                      >
+                        Hoy
+                      </button>
+                    )}
+                  </div>
+                  <button
+                    className="btn btn-ghost btn-sm btn-square"
+                    onClick={goNextDay}
+                    aria-label="Día siguiente"
+                  >
+                    ▶
+                  </button>
+                </div>
+
+                <div className="join">
+                  <button
+                    className={`btn btn-sm join-item gap-2 ${filter === "all" ? "btn-info" : "btn-ghost"}`}
+                    onClick={() => setFilter("all")}
+                  >
+                    Todas
+                    <span className={`badge badge-sm ${filter === "all" ? "border-0 bg-info-content/20 text-info-content" : "badge-info badge-outline"}`}>{stats.total}</span>
+                  </button>
+                  <button
+                    className={`btn btn-sm join-item gap-2 ${filter === "active" ? "btn-warning" : "btn-ghost"}`}
+                    onClick={() => setFilter("active")}
+                  >
+                    Activas
+                    <span className={`badge badge-sm ${filter === "active" ? "border-0 bg-warning-content/20 text-warning-content" : "badge-warning badge-outline"}`}>{stats.active}</span>
+                  </button>
+                  <button
+                    className={`btn btn-sm join-item gap-2 ${filter === "completed" ? "btn-success" : "btn-ghost"}`}
+                    onClick={() => setFilter("completed")}
+                  >
+                    Completadas
+                    <span className={`badge badge-sm ${filter === "completed" ? "border-0 bg-success-content/20 text-success-content" : "badge-success badge-outline"}`}>{stats.completed}</span>
+                  </button>
+                </div>
+
+                <div className="flex flex-wrap items-center gap-2">
+                  <button
+                    className={`btn btn-sm gap-2 ${isSpeaking ? "btn-error" : "btn-outline"}`}
+                    onClick={readTasksAndGoal}
+                    title="Leer tareas pendientes y objetivo en voz alta (Alt + L)"
+                  >
+                    {isSpeaking ? <FaStop size={14} /> : <FaVolumeUp size={14} />}
+                    {isSpeaking ? "Detener" : "Leer"}
+                  </button>
+                  <button className="btn btn-primary btn-sm gap-2" onClick={() => setShowAddModal(true)}>
+                    <FaPlus size={14} />
+                    Nueva Tarea
+                  </button>
+                </div>
+              </div>
             </div>
 
             {isSpeaking && speechProgress.total > 0 && (
