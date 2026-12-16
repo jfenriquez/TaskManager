@@ -65,17 +65,6 @@ export default function TaskTotalClient({ minutes: initialMinutes }: { minutes: 
 
   return (
     <div className="space-y-4">
-      {/* Audio Player */}
-      <div className="mb-6">
-        <PlaylistPlayer />
-      </div>
-      <TimezoneSelector />
-      <p className="text-sm text-base-content/70">
-        Mostrando tareas para:{" "}
-        {new Date().toLocaleDateString("es-ES", {
-          timeZone: timezone,
-        })}
-      </p>
       {/* Stats Cards */}
       <div className="space-y-3">
         {/* Reloj en vivo */}
@@ -91,6 +80,26 @@ export default function TaskTotalClient({ minutes: initialMinutes }: { minutes: 
                 </p>
                 <p className="text-lg font-bold text-success">
                   {now.toLocaleTimeString("es-CO")}
+                </p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        {/* Hora de finalización */}
+        <div className="card bg-base-100 border border-base-300 shadow-sm">
+          <div className="card-body p-4">
+            <div className="flex items-center gap-3">
+              <div className="bg-info/10 p-3 rounded-lg">
+                <FaFlag className="text-info text-xl" />
+              </div>
+              <div className="flex-1">
+                <p className="text-xs text-base-content/80 font-medium">
+                  Terminarías a las
+                </p>
+                <p className="text-lg font-bold text-info">{finishTime}</p>
+                <p className="text-xs text-base-content/70 mt-0.5">
+                  Si empiezas ahora
                 </p>
               </div>
             </div>
@@ -118,27 +127,24 @@ export default function TaskTotalClient({ minutes: initialMinutes }: { minutes: 
             </div>
           </div>
         </div>
-
-        {/* Hora de finalización */}
-        <div className="card bg-base-100 border border-base-300 shadow-sm">
-          <div className="card-body p-4">
-            <div className="flex items-center gap-3">
-              <div className="bg-info/10 p-3 rounded-lg">
-                <FaFlag className="text-info text-xl" />
-              </div>
-              <div className="flex-1">
-                <p className="text-xs text-base-content/80 font-medium">
-                  Terminarías a las
-                </p>
-                <p className="text-lg font-bold text-info">{finishTime}</p>
-                <p className="text-xs text-base-content/70 mt-0.5">
-                  Si empiezas ahora
-                </p>
-              </div>
-            </div>
-          </div>
-        </div>
       </div>
+
+      {/* Audio Player */}
+      <div>
+        <PlaylistPlayer />
+      </div>
+
+      {/* Zona horaria */}
+      <div className="space-y-2">
+        <TimezoneSelector />
+        <p className="text-sm text-base-content/70">
+          Mostrando tareas para:{" "}
+          {new Date().toLocaleDateString("es-ES", {
+            timeZone: timezone,
+          })}
+        </p>
+      </div>
+
       {/* Mensaje motivacional */}
       <div className="alert alert-success shadow-sm">
         <FaCalendarCheck className="text-lg" />
